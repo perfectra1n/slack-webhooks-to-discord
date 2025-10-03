@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 
 env:
+  # Default to GitHub Container Registry, but can be overridden for Gitea
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
@@ -28,6 +29,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Detect CI environment and set registry
+        id: detect-env
+        run: |
+          # Detect if running in Gitea Actions (via act_runner)
+          if [ -n "$GITEA_ACTIONS" ] || [ "$GITHUB_SERVER_URL" != "https://github.com" ]; then
+            echo "Detected Gitea Actions environment"
+            # Extract registry from server URL (e.g., https://gitea.example.com -> gitea.example.com)
+            GITEA_REGISTRY=$(echo "$GITHUB_SERVER_URL" | sed -e 's|https://||' -e 's|http://||')
+            echo "registry=${GITEA_REGISTRY}" >> $GITHUB_OUTPUT
+            echo "is_gitea=true" >> $GITHUB_OUTPUT
+            echo "Running in Gitea - Registry: ${GITEA_REGISTRY}"
+          else
+            echo "Detected GitHub Actions environment"
+            echo "registry=ghcr.io" >> $GITHUB_OUTPUT
+            echo "is_gitea=false" >> $GITHUB_OUTPUT
+            echo "Running in GitHub - Registry: ghcr.io"
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -35,7 +54,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ${{ steps.detect-env.outputs.registry }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -43,7 +62,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ steps.detect-env.outputs.registry }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -65,9 +84,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
 
       - name: Generate artifact attestation
-        if: github.event_name != 'pull_request'
+        # Only run on GitHub Actions (not supported in Gitea yet)
+        if: github.event_name != 'pull_request' && steps.detect-env.outputs.is_gitea == 'false'
         uses: actions/attest-build-provenance@v1
         with:
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-name: ${{ steps.detect-env.outputs.registry }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
