@@ -12,7 +12,7 @@ pub async fn handle_webhook(
     info!("Received Slack webhook");
 
     // Convert Slack format to Discord format
-    let discord_payload = convert_slack_to_discord(payload);
+    let discord_payload = convert_slack_to_discord(payload, &state);
 
     // Send to Discord webhook
     let client = reqwest::Client::new();
