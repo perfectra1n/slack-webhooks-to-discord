@@ -189,7 +189,10 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
 
     let mut discord = DiscordWebhook {
         content: slack.text.clone().map(|t| sanitize_text(&t)),
-        username: slack.username.or(config.default_username.clone()).or(Some("Slack Bridge".to_string())),
+        username: slack
+            .username
+            .or(config.default_username.clone())
+            .or(Some("Slack Bridge".to_string())),
         avatar_url,
         embeds: None,
     };
@@ -197,12 +200,24 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
     let default_color = config.embed_color.unwrap_or(0x4A154B);
 
     // Check if message is completely empty
-    let has_content = slack.text.as_ref().map(|t| !t.trim().is_empty()).unwrap_or(false);
-    let has_attachments = slack.attachments.as_ref().map(|a| !a.is_empty()).unwrap_or(false);
+    let has_content = slack
+        .text
+        .as_ref()
+        .map(|t| !t.trim().is_empty())
+        .unwrap_or(false);
+    let has_attachments = slack
+        .attachments
+        .as_ref()
+        .map(|a| !a.is_empty())
+        .unwrap_or(false);
 
     // If there's no attachments but we have text, create a nice embed
     if !has_attachments && has_content {
-        let sanitized_text = slack.text.as_ref().map(|t| sanitize_text(t)).unwrap_or_default();
+        let sanitized_text = slack
+            .text
+            .as_ref()
+            .map(|t| sanitize_text(t))
+            .unwrap_or_default();
         let truncated_text = truncate_text(&sanitized_text, DISCORD_EMBED_DESCRIPTION_LIMIT);
 
         let embed = DiscordEmbed {
@@ -217,7 +232,8 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             footer: if config.show_footer {
                 Some(DiscordEmbedFooter {
                     text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
-                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
+                    icon_url: validate_url(config.footer_icon_url.clone())
+                        .or(Some("https://slack.com/favicon.ico".to_string())),
                 })
             } else {
                 None
@@ -240,7 +256,8 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             footer: if config.show_footer {
                 Some(DiscordEmbedFooter {
                     text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
-                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
+                    icon_url: validate_url(config.footer_icon_url.clone())
+                        .or(Some("https://slack.com/favicon.ico".to_string())),
                 })
             } else {
                 None
@@ -257,14 +274,20 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
 
         for attachment in attachments {
             // Sanitize and truncate title
-            let title = attachment.title.as_ref()
+            let title = attachment
+                .title
+                .as_ref()
                 .map(|t| truncate_text(&sanitize_text(t), DISCORD_EMBED_TITLE_LIMIT));
 
             let mut embed = DiscordEmbed {
                 title,
                 description: None,
                 url: validate_url(attachment.title_link.clone()),
-                color: attachment.color.as_ref().and_then(|c| parse_slack_color(c)).or(Some(default_color)),
+                color: attachment
+                    .color
+                    .as_ref()
+                    .and_then(|c| parse_slack_color(c))
+                    .or(Some(default_color)),
                 author: None,
                 fields: None,
                 thumbnail: None,
@@ -314,10 +337,14 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
                 let discord_fields: Vec<DiscordEmbedField> = slack_fields
                     .into_iter()
                     .filter_map(|f| {
-                        let title = f.title.as_ref()
+                        let title = f
+                            .title
+                            .as_ref()
                             .map(|t| sanitize_text(t))
                             .unwrap_or_default();
-                        let value = f.value.as_ref()
+                        let value = f
+                            .value
+                            .as_ref()
                             .map(|v| sanitize_text(v))
                             .unwrap_or_default();
 
@@ -374,7 +401,8 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
                 // Add default footer if none exists
                 embed.footer = Some(DiscordEmbedFooter {
                     text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
-                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
+                    icon_url: validate_url(config.footer_icon_url.clone())
+                        .or(Some("https://slack.com/favicon.ico".to_string())),
                 });
             }
 

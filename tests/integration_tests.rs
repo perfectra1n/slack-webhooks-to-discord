@@ -98,10 +98,7 @@ fn test_deserialize_complex_slack_webhook() {
     let attachments = webhook.attachments.unwrap();
     assert_eq!(attachments.len(), 1);
     assert_eq!(attachments[0].color, Some("good".to_string()));
-    assert_eq!(
-        attachments[0].title,
-        Some("Test Attachment".to_string())
-    );
+    assert_eq!(attachments[0].title, Some("Test Attachment".to_string()));
 
     assert!(attachments[0].fields.is_some());
     let fields = attachments[0].fields.as_ref().unwrap();

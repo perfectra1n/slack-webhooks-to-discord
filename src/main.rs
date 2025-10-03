@@ -66,8 +66,7 @@ async fn main() {
         .parse()
         .unwrap_or(true);
 
-    let footer_text = env::var("FOOTER_TEXT")
-        .unwrap_or_else(|_| "via Slack Bridge".to_string());
+    let footer_text = env::var("FOOTER_TEXT").unwrap_or_else(|_| "via Slack Bridge".to_string());
 
     let footer_icon_url = env::var("FOOTER_ICON_URL").ok();
 
