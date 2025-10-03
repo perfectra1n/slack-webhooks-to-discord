@@ -1,3 +1,9 @@
+//! Slack to Discord message conversion
+//!
+//! This module handles the conversion of Slack webhook messages to Discord webhook format.
+//! It includes text truncation to respect Discord's character limits and color parsing
+//! for Slack's named colors ("good", "warning", "danger").
+
 use crate::discord::{
     DiscordEmbed, DiscordEmbedAuthor, DiscordEmbedField, DiscordEmbedFooter, DiscordEmbedImage,
     DiscordEmbedThumbnail, DiscordWebhook,
@@ -9,15 +15,34 @@ use tracing::warn;
 #[cfg(test)]
 mod tests;
 
-/// Discord embed limits
+/// Discord embed description character limit
 const DISCORD_EMBED_DESCRIPTION_LIMIT: usize = 4096;
+
+/// Discord embed field name character limit
 const DISCORD_EMBED_FIELD_NAME_LIMIT: usize = 256;
+
+/// Discord embed field value character limit
 const DISCORD_EMBED_FIELD_VALUE_LIMIT: usize = 1024;
+
+/// Discord embed author name character limit
 const DISCORD_EMBED_AUTHOR_NAME_LIMIT: usize = 256;
+
+/// Discord embed title character limit
 const DISCORD_EMBED_TITLE_LIMIT: usize = 256;
+
+/// Discord embed footer text character limit
 const DISCORD_EMBED_FOOTER_LIMIT: usize = 2048;
 
-/// Truncates text to a maximum length, adding ellipsis if truncated
+/// Truncates text to a maximum length, adding a suffix if truncated
+///
+/// # Arguments
+///
+/// * `text` - The text to truncate
+/// * `max_len` - Maximum allowed length
+///
+/// # Returns
+///
+/// Truncated string with "...(truncated)" appended if it exceeded the limit
 fn truncate_text(text: &str, max_len: usize) -> String {
     if text.len() <= max_len {
         text.to_string()
@@ -29,6 +54,17 @@ fn truncate_text(text: &str, max_len: usize) -> String {
 }
 
 /// Sanitizes text by trimming whitespace and removing control characters
+///
+/// Preserves newlines and tabs while filtering out other control characters
+/// that might cause issues in Discord.
+///
+/// # Arguments
+///
+/// * `text` - The text to sanitize
+///
+/// # Returns
+///
+/// Sanitized string with control characters removed
 fn sanitize_text(text: &str) -> String {
     text.trim()
         .chars()
@@ -36,7 +72,17 @@ fn sanitize_text(text: &str) -> String {
         .collect()
 }
 
-/// Validates if a string is a reasonable URL
+/// Validates if a string looks like a reasonable URL
+///
+/// Performs basic validation to avoid obvious invalid URLs that Discord would reject.
+///
+/// # Arguments
+///
+/// * `url` - The URL string to validate
+///
+/// # Returns
+///
+/// `true` if the URL appears valid, `false` otherwise
 fn is_valid_url(url: &str) -> bool {
     if url.is_empty() {
         return false;
@@ -61,6 +107,14 @@ fn is_valid_url(url: &str) -> bool {
 }
 
 /// Validates and sanitizes a URL, returning None if invalid
+///
+/// # Arguments
+///
+/// * `url` - Optional URL string to validate
+///
+/// # Returns
+///
+/// The original URL if valid, or `None` if invalid (logs a warning)
 fn validate_url(url: Option<String>) -> Option<String> {
     url.and_then(|u| {
         if is_valid_url(&u) {
@@ -73,6 +127,23 @@ fn validate_url(url: Option<String>) -> Option<String> {
 }
 
 /// Converts a Slack color string to a Discord color integer
+///
+/// Handles Slack's named colors ("good", "warning", "danger") and hex color codes.
+///
+/// # Arguments
+///
+/// * `color` - Slack color string (e.g., "good", "warning", "danger", "#FF5733", or "FF5733")
+///
+/// # Returns
+///
+/// Discord color as a u32 decimal value, or None if parsing fails
+///
+/// # Color Mappings
+///
+/// - "good" → Green (0x2eb886)
+/// - "warning" → Orange (0xdaa038)
+/// - "danger" → Red (0xa30200)
+/// - Hex codes are parsed directly
 fn parse_slack_color(color: &str) -> Option<u32> {
     match color {
         "good" => Some(0x2eb886),
@@ -90,6 +161,27 @@ fn parse_slack_color(color: &str) -> Option<u32> {
 }
 
 /// Converts a Slack webhook message to Discord webhook format with enhanced styling
+///
+/// This is the main conversion function that transforms Slack messages into Discord embeds.
+/// It handles text sanitization, URL validation, color conversion, and applies Discord's
+/// character limits with truncation.
+///
+/// # Arguments
+///
+/// * `slack` - The incoming Slack webhook message
+/// * `config` - Application configuration (username, colors, footer settings, etc.)
+///
+/// # Returns
+///
+/// A Discord webhook message ready to be sent to Discord's API
+///
+/// # Conversion Details
+///
+/// - Slack text → Discord embed description (with fallback to config defaults)
+/// - Slack attachments → Discord embeds (with color conversion and field mapping)
+/// - All text fields are sanitized and truncated to Discord limits
+/// - URLs are validated before being sent to Discord
+/// - Empty messages create a minimal valid embed
 pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> DiscordWebhook {
     // Try Slack's icon_url first, then fall back to default if invalid
     let avatar_url = validate_url(slack.icon_url.clone())

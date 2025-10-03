@@ -1,3 +1,9 @@
+//! HTTP request handler for webhook endpoints
+//!
+//! This module provides the handler function for processing incoming Slack webhooks,
+//! converting them to Discord format, and forwarding them. It includes error recovery
+//! to ensure messages are delivered even when conversion fails.
+
 use axum::{extract::State, http::StatusCode, Json};
 use tracing::{error, info, warn};
 
@@ -7,6 +13,19 @@ use crate::slack::SlackWebhook;
 use crate::AppState;
 
 /// Creates a fallback error embed when conversion or processing fails
+///
+/// This function generates a Discord webhook message that notifies about
+/// a conversion error, ensuring that something is sent to Discord even
+/// when the normal conversion process fails.
+///
+/// # Arguments
+///
+/// * `error_msg` - Description of the error that occurred
+/// * `config` - Application state with footer configuration
+///
+/// # Returns
+///
+/// A Discord webhook message containing the error information
 fn create_error_embed(error_msg: &str, config: &AppState) -> DiscordWebhook {
     DiscordWebhook {
         content: None,
@@ -37,6 +56,27 @@ fn create_error_embed(error_msg: &str, config: &AppState) -> DiscordWebhook {
     }
 }
 
+/// Handles incoming Slack webhook requests
+///
+/// This is the main HTTP handler that receives Slack webhooks, converts them to Discord
+/// format, and forwards them to the configured Discord webhook URL.
+///
+/// # Error Recovery
+///
+/// - Uses `catch_unwind` to recover from panics during conversion
+/// - Sends an error embed to Discord if conversion fails completely
+/// - Returns HTTP 200 to Slack even if Discord rejects the message (to prevent retry loops)
+/// - Validates and sanitizes all incoming data
+///
+/// # Arguments
+///
+/// * `state` - Application state containing configuration
+/// * `payload` - The incoming Slack webhook payload (automatically parsed from JSON)
+///
+/// # Returns
+///
+/// - `Ok(200)` - Message successfully processed and forwarded (or error handled gracefully)
+/// - `Err(500)` - Network error communicating with Discord
 pub async fn handle_webhook(
     State(state): State<AppState>,
     Json(payload): Json<SlackWebhook>,

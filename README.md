@@ -149,3 +149,76 @@ SHOW_FOOTER=false
 - Configurable footer with branding
 - Empty field titles/values use zero-width space to prevent errors
 - Pretext is bolded for emphasis in Discord
+
+## Documentation
+
+Full API documentation is available via `cargo doc`. To build and view the documentation:
+
+```bash
+# Generate documentation
+cargo doc --no-deps --open
+
+# Run documentation tests
+cargo test --doc
+```
+
+The documentation includes:
+- Complete module documentation with examples
+- Function-level documentation for all public APIs
+- Code examples demonstrating usage
+- Integration with the test suite via doctests
+
+### Library Usage
+
+This project can also be used as a library. Add it to your `Cargo.toml`:
+
+```toml
+[dependencies]
+slack-to-discord-webhooks = { path = "../slack-to-discord-webhooks" }
+```
+
+Then use it in your code:
+
+```rust
+use slack_to_discord_webhooks::{SlackWebhook, AppState, convert_slack_to_discord};
+
+let config = AppState {
+    discord_webhook_url: "https://discord.com/api/webhooks/123/abc".to_string(),
+    default_username: Some("My Bot".to_string()),
+    default_avatar_url: None,
+    embed_color: Some(0x4A154B),
+    show_footer: true,
+    footer_text: "via My Bridge".to_string(),
+    footer_icon_url: None,
+};
+
+let slack_msg = SlackWebhook {
+    text: Some("Hello!".to_string()),
+    ..Default::default()
+};
+
+let discord_msg = convert_slack_to_discord(slack_msg, &config);
+```
+
+## Testing
+
+The project includes a comprehensive test suite with 52+ tests covering:
+- Text sanitization and truncation
+- URL validation
+- Color parsing
+- Message conversion
+- Malformed data handling
+- Empty message handling
+
+Run tests with:
+
+```bash
+# Standard test runner
+cargo test
+
+# Nextest (faster, parallel execution)
+cargo nextest run
+
+# Documentation tests only
+cargo test --doc
+```

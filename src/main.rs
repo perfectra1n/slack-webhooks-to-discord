@@ -1,3 +1,31 @@
+//! Slack to Discord Webhook Bridge
+//!
+//! This application provides an HTTP server that receives Slack-formatted webhook messages
+//! and converts them to Discord webhook format before forwarding them to a Discord webhook URL.
+//!
+//! # Configuration
+//!
+//! All configuration is done via environment variables:
+//!
+//! ## Required
+//! - `DISCORD_WEBHOOK_URL`: The Discord webhook URL to forward messages to
+//!
+//! ## Optional
+//! - `LISTEN_ADDR`: Server listen address (default: `0.0.0.0:3000`)
+//! - `DEFAULT_USERNAME`: Default username for Discord messages (default: `Slack Bridge`)
+//! - `DEFAULT_AVATAR_URL`: Default avatar URL for Discord bot
+//! - `EMBED_COLOR`: Default embed color in hex format (default: `#4A154B`)
+//! - `SHOW_FOOTER`: Show footer on embeds (default: `true`)
+//! - `FOOTER_TEXT`: Footer text (default: `via Slack Bridge`)
+//! - `FOOTER_ICON_URL`: Footer icon URL
+//! - `RUST_LOG`: Logging level (default: `slack_to_discord_webhooks=info`)
+//!
+//! # Example
+//!
+//! ```bash
+//! DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/123/abc cargo run
+//! ```
+
 use axum::{routing::post, Router};
 use slack_to_discord_webhooks::{handler, AppState};
 use std::env;
