@@ -188,7 +188,7 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
         .or_else(|| validate_url(config.default_avatar_url.clone()));
 
     let mut discord = DiscordWebhook {
-        content: slack.text.clone().map(|t| sanitize_text(&t)),
+        content: config.discord_prefix_message.clone(),
         username: slack
             .username
             .or(config.default_username.clone())
@@ -241,7 +241,7 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             timestamp: Some(chrono::Utc::now().to_rfc3339()),
         };
         discord.embeds = Some(vec![embed]);
-        discord.content = None; // Move text to embed for better formatting
+        // Keep discord.content as is (contains prefix message if set)
     } else if !has_content && !has_attachments {
         // Handle completely empty message - create a fallback embed
         let embed = DiscordEmbed {
@@ -265,7 +265,7 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             timestamp: Some(chrono::Utc::now().to_rfc3339()),
         };
         discord.embeds = Some(vec![embed]);
-        discord.content = None;
+        // Keep discord.content as is (contains prefix message if set)
     }
 
     // Convert Slack attachments to Discord embeds

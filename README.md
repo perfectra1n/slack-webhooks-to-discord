@@ -87,6 +87,7 @@ All configuration is done via environment variables. See `.env.example` for a co
 | `SHOW_FOOTER` | No | `true` | Show footer on embeds (`true` or `false`) |
 | `FOOTER_TEXT` | No | `via Slack Bridge` | Footer text displayed on embeds |
 | `FOOTER_ICON_URL` | No | Slack favicon | Footer icon URL |
+| `DISCORD_PREFIX_MESSAGE` | No | - | Optional message sent outside of the embed |
 | `RUST_LOG` | No | `slack_to_discord_webhooks=info` | Logging level |
 
 ### Configuration Examples
@@ -190,6 +191,7 @@ let config = AppState {
     show_footer: true,
     footer_text: "via My Bridge".to_string(),
     footer_icon_url: None,
+    discord_prefix_message: None,
 };
 
 let slack_msg = SlackWebhook {

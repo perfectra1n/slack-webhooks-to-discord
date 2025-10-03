@@ -10,6 +10,7 @@ fn create_test_config() -> AppState {
         show_footer: true,
         footer_text: "via Test Bridge".to_string(),
         footer_icon_url: Some("https://example.com/icon.png".to_string()),
+        discord_prefix_message: None,
     }
 }
 

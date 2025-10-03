@@ -28,6 +28,7 @@
 //!     show_footer: true,
 //!     footer_text: "via Slack Bridge".to_string(),
 //!     footer_icon_url: None,
+//!     discord_prefix_message: None,
 //! };
 //!
 //! // Create a Slack webhook message
@@ -79,6 +80,7 @@ pub use crate::slack::*;
 ///     show_footer: true,
 ///     footer_text: "Powered by Slack Bridge".to_string(),
 ///     footer_icon_url: Some("https://example.com/icon.png".to_string()),
+///     discord_prefix_message: None,
 /// };
 /// ```
 #[derive(Clone)]
@@ -103,4 +105,7 @@ pub struct AppState {
 
     /// Optional icon URL for the footer
     pub footer_icon_url: Option<String>,
+
+    /// Optional prefix message sent outside of the embed
+    pub discord_prefix_message: Option<String>,
 }

@@ -18,6 +18,7 @@
 //! - `SHOW_FOOTER`: Show footer on embeds (default: `true`)
 //! - `FOOTER_TEXT`: Footer text (default: `via Slack Bridge`)
 //! - `FOOTER_ICON_URL`: Footer icon URL
+//! - `DISCORD_PREFIX_MESSAGE`: Optional message sent outside of the embed
 //! - `RUST_LOG`: Logging level (default: `slack_to_discord_webhooks=info`)
 //!
 //! # Example
@@ -70,6 +71,8 @@ async fn main() {
 
     let footer_icon_url = env::var("FOOTER_ICON_URL").ok();
 
+    let discord_prefix_message = env::var("DISCORD_PREFIX_MESSAGE").ok();
+
     // Create application state
     let state = AppState {
         discord_webhook_url,
@@ -79,6 +82,7 @@ async fn main() {
         show_footer,
         footer_text,
         footer_icon_url,
+        discord_prefix_message,
     };
 
     // Build our application with a route
