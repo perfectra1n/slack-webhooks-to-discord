@@ -1,23 +1,8 @@
-mod converter;
-mod discord;
-mod handler;
-mod slack;
-
 use axum::{routing::post, Router};
+use slack_to_discord_webhooks::{handler, AppState};
 use std::env;
 use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-
-#[derive(Clone)]
-pub struct AppState {
-    pub discord_webhook_url: String,
-    pub default_username: Option<String>,
-    pub default_avatar_url: Option<String>,
-    pub embed_color: Option<u32>,
-    pub show_footer: bool,
-    pub footer_text: String,
-    pub footer_icon_url: Option<String>,
-}
 
 #[tokio::main]
 async fn main() {

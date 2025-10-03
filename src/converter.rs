@@ -4,6 +4,73 @@ use crate::discord::{
 };
 use crate::slack::SlackWebhook;
 use crate::AppState;
+use tracing::warn;
+
+#[cfg(test)]
+mod tests;
+
+/// Discord embed limits
+const DISCORD_EMBED_DESCRIPTION_LIMIT: usize = 4096;
+const DISCORD_EMBED_FIELD_NAME_LIMIT: usize = 256;
+const DISCORD_EMBED_FIELD_VALUE_LIMIT: usize = 1024;
+const DISCORD_EMBED_AUTHOR_NAME_LIMIT: usize = 256;
+const DISCORD_EMBED_TITLE_LIMIT: usize = 256;
+const DISCORD_EMBED_FOOTER_LIMIT: usize = 2048;
+
+/// Truncates text to a maximum length, adding ellipsis if truncated
+fn truncate_text(text: &str, max_len: usize) -> String {
+    if text.len() <= max_len {
+        text.to_string()
+    } else {
+        let truncate_suffix = "...(truncated)";
+        let available = max_len.saturating_sub(truncate_suffix.len());
+        format!("{}{}", &text[..available], truncate_suffix)
+    }
+}
+
+/// Sanitizes text by trimming whitespace and removing control characters
+fn sanitize_text(text: &str) -> String {
+    text.trim()
+        .chars()
+        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .collect()
+}
+
+/// Validates if a string is a reasonable URL
+fn is_valid_url(url: &str) -> bool {
+    if url.is_empty() {
+        return false;
+    }
+
+    // Basic URL validation - must start with http:// or https://
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return false;
+    }
+
+    // Must have something after the protocol
+    if url.len() <= 8 {
+        return false;
+    }
+
+    // Reject URLs with spaces or other obviously invalid characters
+    if url.contains(' ') || url.contains('\n') || url.contains('\r') {
+        return false;
+    }
+
+    true
+}
+
+/// Validates and sanitizes a URL, returning None if invalid
+fn validate_url(url: Option<String>) -> Option<String> {
+    url.and_then(|u| {
+        if is_valid_url(&u) {
+            Some(u)
+        } else {
+            warn!("Invalid URL rejected: {}", u);
+            None
+        }
+    })
+}
 
 /// Converts a Slack color string to a Discord color integer
 fn parse_slack_color(color: &str) -> Option<u32> {
@@ -24,20 +91,31 @@ fn parse_slack_color(color: &str) -> Option<u32> {
 
 /// Converts a Slack webhook message to Discord webhook format with enhanced styling
 pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> DiscordWebhook {
+    // Try Slack's icon_url first, then fall back to default if invalid
+    let avatar_url = validate_url(slack.icon_url.clone())
+        .or_else(|| validate_url(config.default_avatar_url.clone()));
+
     let mut discord = DiscordWebhook {
-        content: slack.text.clone(),
+        content: slack.text.clone().map(|t| sanitize_text(&t)),
         username: slack.username.or(config.default_username.clone()).or(Some("Slack Bridge".to_string())),
-        avatar_url: slack.icon_url.or(config.default_avatar_url.clone()),
+        avatar_url,
         embeds: None,
     };
 
     let default_color = config.embed_color.unwrap_or(0x4A154B);
 
+    // Check if message is completely empty
+    let has_content = slack.text.as_ref().map(|t| !t.trim().is_empty()).unwrap_or(false);
+    let has_attachments = slack.attachments.as_ref().map(|a| !a.is_empty()).unwrap_or(false);
+
     // If there's no attachments but we have text, create a nice embed
-    if slack.attachments.is_none() && slack.text.is_some() {
+    if !has_attachments && has_content {
+        let sanitized_text = slack.text.as_ref().map(|t| sanitize_text(t)).unwrap_or_default();
+        let truncated_text = truncate_text(&sanitized_text, DISCORD_EMBED_DESCRIPTION_LIMIT);
+
         let embed = DiscordEmbed {
             title: None,
-            description: slack.text.clone(),
+            description: Some(truncated_text),
             url: None,
             color: Some(default_color),
             author: None,
@@ -46,8 +124,8 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             image: None,
             footer: if config.show_footer {
                 Some(DiscordEmbedFooter {
-                    text: config.footer_text.clone(),
-                    icon_url: config.footer_icon_url.clone().or(Some("https://slack.com/favicon.ico".to_string())),
+                    text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
+                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
                 })
             } else {
                 None
@@ -56,6 +134,29 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
         };
         discord.embeds = Some(vec![embed]);
         discord.content = None; // Move text to embed for better formatting
+    } else if !has_content && !has_attachments {
+        // Handle completely empty message - create a fallback embed
+        let embed = DiscordEmbed {
+            title: Some("Empty Message".to_string()),
+            description: Some("Received an empty message from Slack".to_string()),
+            url: None,
+            color: Some(0x808080), // Gray color for empty messages
+            author: None,
+            fields: None,
+            thumbnail: None,
+            image: None,
+            footer: if config.show_footer {
+                Some(DiscordEmbedFooter {
+                    text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
+                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
+                })
+            } else {
+                None
+            },
+            timestamp: Some(chrono::Utc::now().to_rfc3339()),
+        };
+        discord.embeds = Some(vec![embed]);
+        discord.content = None;
     }
 
     // Convert Slack attachments to Discord embeds
@@ -63,10 +164,14 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
         let mut embeds = Vec::new();
 
         for attachment in attachments {
+            // Sanitize and truncate title
+            let title = attachment.title.as_ref()
+                .map(|t| truncate_text(&sanitize_text(t), DISCORD_EMBED_TITLE_LIMIT));
+
             let mut embed = DiscordEmbed {
-                title: attachment.title.clone(),
+                title,
                 description: None,
-                url: attachment.title_link.clone(),
+                url: validate_url(attachment.title_link.clone()),
                 color: attachment.color.as_ref().and_then(|c| parse_slack_color(c)).or(Some(default_color)),
                 author: None,
                 fields: None,
@@ -76,68 +181,108 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
                 timestamp: None,
             };
 
-            // Build description from pretext, fallback, and text
+            // Build description from pretext, fallback, and text with sanitization and truncation
             let mut description_parts = Vec::new();
             if let Some(pretext) = &attachment.pretext {
-                description_parts.push(format!("**{}**", pretext));
+                let sanitized = sanitize_text(pretext);
+                if !sanitized.is_empty() {
+                    description_parts.push(format!("**{}**", sanitized));
+                }
             }
             if let Some(text) = &attachment.text {
-                description_parts.push(text.clone());
+                let sanitized = sanitize_text(text);
+                if !sanitized.is_empty() {
+                    description_parts.push(sanitized);
+                }
             } else if let Some(fallback) = &attachment.fallback {
-                description_parts.push(fallback.clone());
+                let sanitized = sanitize_text(fallback);
+                if !sanitized.is_empty() {
+                    description_parts.push(sanitized);
+                }
             }
             if !description_parts.is_empty() {
-                embed.description = Some(description_parts.join("\n\n"));
+                let joined = description_parts.join("\n\n");
+                embed.description = Some(truncate_text(&joined, DISCORD_EMBED_DESCRIPTION_LIMIT));
             }
 
-            // Convert author information
+            // Convert author information with sanitization
             if let Some(author_name) = &attachment.author_name {
-                embed.author = Some(DiscordEmbedAuthor {
-                    name: author_name.clone(),
-                    url: attachment.author_link.clone(),
-                    icon_url: attachment.author_icon.clone(),
-                });
+                let sanitized_name = sanitize_text(author_name);
+                if !sanitized_name.is_empty() {
+                    embed.author = Some(DiscordEmbedAuthor {
+                        name: truncate_text(&sanitized_name, DISCORD_EMBED_AUTHOR_NAME_LIMIT),
+                        url: validate_url(attachment.author_link.clone()),
+                        icon_url: validate_url(attachment.author_icon.clone()),
+                    });
+                }
             }
 
-            // Convert fields with better formatting
+            // Convert fields with better formatting, sanitization, and truncation
             if let Some(slack_fields) = attachment.fields {
-                embed.fields = Some(
-                    slack_fields
-                        .into_iter()
-                        .map(|f| DiscordEmbedField {
-                            name: if f.title.is_empty() { "​".to_string() } else { f.title },
-                            value: if f.value.is_empty() { "​".to_string() } else { f.value },
+                let discord_fields: Vec<DiscordEmbedField> = slack_fields
+                    .into_iter()
+                    .filter_map(|f| {
+                        let title = f.title.as_ref()
+                            .map(|t| sanitize_text(t))
+                            .unwrap_or_default();
+                        let value = f.value.as_ref()
+                            .map(|v| sanitize_text(v))
+                            .unwrap_or_default();
+
+                        // Skip completely empty fields
+                        if title.is_empty() && value.is_empty() {
+                            return None;
+                        }
+
+                        Some(DiscordEmbedField {
+                            name: if title.is_empty() {
+                                "​".to_string() // Zero-width space
+                            } else {
+                                truncate_text(&title, DISCORD_EMBED_FIELD_NAME_LIMIT)
+                            },
+                            value: if value.is_empty() {
+                                "​".to_string() // Zero-width space
+                            } else {
+                                truncate_text(&value, DISCORD_EMBED_FIELD_VALUE_LIMIT)
+                            },
                             inline: f.short,
                         })
-                        .collect(),
-                );
+                    })
+                    .collect();
+
+                if !discord_fields.is_empty() {
+                    embed.fields = Some(discord_fields);
+                }
             }
 
-            // Convert thumbnail
-            if let Some(thumb_url) = &attachment.thumb_url {
+            // Convert thumbnail with URL validation
+            if let Some(validated_thumb) = validate_url(attachment.thumb_url.clone()) {
                 embed.thumbnail = Some(DiscordEmbedThumbnail {
-                    url: thumb_url.clone(),
+                    url: validated_thumb,
                 });
             }
 
-            // Convert image
-            if let Some(image_url) = &attachment.image_url {
+            // Convert image with URL validation
+            if let Some(validated_image) = validate_url(attachment.image_url.clone()) {
                 embed.image = Some(DiscordEmbedImage {
-                    url: image_url.clone(),
+                    url: validated_image,
                 });
             }
 
-            // Convert footer with enhanced info
+            // Convert footer with enhanced info, sanitization, and truncation
             if let Some(footer_text) = &attachment.footer {
-                embed.footer = Some(DiscordEmbedFooter {
-                    text: footer_text.clone(),
-                    icon_url: attachment.footer_icon.clone(),
-                });
+                let sanitized_footer = sanitize_text(footer_text);
+                if !sanitized_footer.is_empty() {
+                    embed.footer = Some(DiscordEmbedFooter {
+                        text: truncate_text(&sanitized_footer, DISCORD_EMBED_FOOTER_LIMIT),
+                        icon_url: validate_url(attachment.footer_icon.clone()),
+                    });
+                }
             } else if config.show_footer {
                 // Add default footer if none exists
                 embed.footer = Some(DiscordEmbedFooter {
-                    text: config.footer_text.clone(),
-                    icon_url: config.footer_icon_url.clone().or(Some("https://slack.com/favicon.ico".to_string())),
+                    text: truncate_text(&config.footer_text, DISCORD_EMBED_FOOTER_LIMIT),
+                    icon_url: validate_url(config.footer_icon_url.clone()).or(Some("https://slack.com/favicon.ico".to_string())),
                 });
             }
 

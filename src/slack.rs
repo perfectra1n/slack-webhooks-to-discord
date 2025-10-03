@@ -1,6 +1,7 @@
-use serde::{Deserialize, Serialize};
+pub use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Default)]
+#[serde(default)]
 pub struct SlackWebhook {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -16,7 +17,8 @@ pub struct SlackWebhook {
     pub attachments: Option<Vec<SlackAttachment>>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Default)]
+#[serde(default)]
 pub struct SlackAttachment {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
@@ -50,10 +52,13 @@ pub struct SlackAttachment {
     pub ts: Option<i64>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Default)]
+#[serde(default)]
 pub struct SlackField {
-    pub title: String,
-    pub value: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub short: Option<bool>,
 }
