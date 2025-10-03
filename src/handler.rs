@@ -34,8 +34,7 @@ fn create_error_embed(error_msg: &str, config: &AppState) -> DiscordWebhook {
         embeds: Some(vec![DiscordEmbed {
             title: Some("⚠️ Message Processing Error".to_string()),
             description: Some(format!(
-                "Failed to process Slack webhook message.\n\n**Error:** {}",
-                error_msg
+                "Failed to process Slack webhook message.\n\n**Error:** {error_msg}"
             )),
             url: None,
             color: Some(0xFF0000), // Red color for errors
@@ -89,8 +88,8 @@ pub async fn handle_webhook(
     })) {
         Ok(payload) => payload,
         Err(e) => {
-            let error_msg = format!("Conversion panic: {:?}", e);
-            error!("{}", error_msg);
+            let error_msg = format!("Conversion panic: {e:?}");
+            error!("{error_msg}");
             warn!("Sending error embed to Discord due to conversion failure");
             create_error_embed(&error_msg, &state)
         }
@@ -104,10 +103,10 @@ pub async fn handle_webhook(
         .send()
         .await
         .map_err(|e| {
-            error!("Failed to send to Discord: {}", e);
+            error!("Failed to send to Discord: {e}");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to send to Discord: {}", e),
+                format!("Failed to send to Discord: {e}"),
             )
         })?;
 

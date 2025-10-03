@@ -428,7 +428,7 @@ mod malformed_data_tests {
         assert!(embeds[0].fields.is_some());
         let fields = embeds[0].fields.as_ref().unwrap();
         assert_eq!(fields.len(), 1);
-        assert_eq!(fields[0].name, "​"); // Zero-width space
+        assert_eq!(fields[0].name, "\u{200B}"); // Zero-width space
         assert_eq!(fields[0].value, "Value only");
     }
 
@@ -455,7 +455,7 @@ mod malformed_data_tests {
         let fields = embeds[0].fields.as_ref().unwrap();
         assert_eq!(fields.len(), 1);
         assert_eq!(fields[0].name, "Title only");
-        assert_eq!(fields[0].value, "​"); // Zero-width space
+        assert_eq!(fields[0].value, "\u{200B}"); // Zero-width space
     }
 
     #[test]

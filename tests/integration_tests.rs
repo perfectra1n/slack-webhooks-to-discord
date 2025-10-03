@@ -176,7 +176,7 @@ fn test_deserialize_unicode_and_emoji() {
 #[test]
 fn test_deserialize_very_long_text() {
     let long_text = "a".repeat(10000);
-    let json_str = format!(r#"{{"text": "{}"}}"#, long_text);
+    let json_str = format!(r#"{{"text": "{long_text}"}}"#);
     let result: Result<slack_to_discord_webhooks::slack::SlackWebhook, _> =
         serde_json::from_str(&json_str);
     assert!(result.is_ok(), "Should handle very long text");

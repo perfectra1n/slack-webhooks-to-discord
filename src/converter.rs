@@ -151,8 +151,8 @@ fn parse_slack_color(color: &str) -> Option<u32> {
         "danger" => Some(0xa30200),
         _ => {
             // Try to parse hex color
-            if color.starts_with('#') {
-                u32::from_str_radix(&color[1..], 16).ok()
+            if let Some(stripped) = color.strip_prefix('#') {
+                u32::from_str_radix(stripped, 16).ok()
             } else {
                 u32::from_str_radix(color, 16).ok()
             }
@@ -301,7 +301,7 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             if let Some(pretext) = &attachment.pretext {
                 let sanitized = sanitize_text(pretext);
                 if !sanitized.is_empty() {
-                    description_parts.push(format!("**{}**", sanitized));
+                    description_parts.push(format!("**{sanitized}**"));
                 }
             }
             if let Some(text) = &attachment.text {
@@ -355,12 +355,12 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
 
                         Some(DiscordEmbedField {
                             name: if title.is_empty() {
-                                "​".to_string() // Zero-width space
+                                "\u{200B}".to_string() // Zero-width space
                             } else {
                                 truncate_text(&title, DISCORD_EMBED_FIELD_NAME_LIMIT)
                             },
                             value: if value.is_empty() {
-                                "​".to_string() // Zero-width space
+                                "\u{200B}".to_string() // Zero-width space
                             } else {
                                 truncate_text(&value, DISCORD_EMBED_FIELD_VALUE_LIMIT)
                             },
@@ -410,7 +410,7 @@ pub fn convert_slack_to_discord(slack: SlackWebhook, config: &AppState) -> Disco
             if let Some(ts) = attachment.ts {
                 embed.timestamp = Some(
                     chrono::DateTime::from_timestamp(ts, 0)
-                        .unwrap_or_else(|| chrono::Utc::now())
+                        .unwrap_or_else(chrono::Utc::now)
                         .to_rfc3339(),
                 );
             } else {
